@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Deadly good poker</title>
-<meta name="description" content="A Texas Hold'em poker trainer. You play against eight computer opponents with different habits, and a coach grades your decisions after every move, after one hand, or after ten hands. It also has practice drills, guess-the-odds prompts and a mistake tracker. Pixel art cards, swirling paint background and an old-screen look, in the style of a roguelike card game such as Balatro.">
+<meta name="description" content="A Texas Hold'em poker trainer. You play against eight computer opponents with different habits, and a coach grades your decisions after every move, after one hand, or after ten hands. It also has practice drills, read-the-player and guess-the-odds prompts, opponents with tells and tempers, a notebook on each opponent and a mistake tracker. Pixel art cards, swirling paint background and an old-screen look, in the style of a roguelike card game such as Balatro.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+15&family=Pixelify+Sans:wght@700&display=swap">
@@ -17,12 +17,13 @@
   <div id="resume" hidden></div>
   <div class="modes">
     <button class="mode blue" data-mode="coach"><b>Coach every move</b><span>After each decision, see the best play and why.</span></button>
-    <button class="mode red" data-mode="one"><b>One hand</b><span>Play it out with no hints, then get your review.</span></button>
+    <button class="mode red" data-mode="one"><b>One hand</b><span>You get a hand worth thinking about, then your review.</span></button>
     <button class="mode orange" data-mode="ten"><b>Ten hands</b><span>Play a full set, then see your costliest mistakes first.</span></button>
   </div>
   <div class="panel drills"><h2>Practice drills</h2><div id="drillbtns" class="row"></div></div>
   <div class="row foot">
     <button id="openleaks" class="btn purple">My mistakes</button>
+    <button id="openbook" class="btn purple">Notebook</button>
     <button id="openset" class="btn grey" aria-expanded="false">Settings</button>
   </div>
   <form id="settings" class="panel" hidden>
@@ -30,6 +31,7 @@
     <label><input type="checkbox" id="s-styles"> Show each opponent's playing style</label>
     <label><input type="checkbox" id="s-fast"> Fast opponents</label>
     <label><input type="checkbox" id="s-crt"> Old-screen effect</label>
+    <label>Read-the-player prompts <select id="s-reads"><option value="off">Off</option><option value="some">Sometimes</option><option value="all">Every time</option></select></label>
     <label>Guess-the-odds prompts <select id="s-odds"><option value="off">Off</option><option value="some">Sometimes</option><option value="all">Every time</option></select></label>
   </form>
 </section>
@@ -54,6 +56,7 @@
 
 <section id="review" class="view" hidden></section>
 <section id="leaks" class="view" hidden></section>
+<section id="book" class="view" hidden></section>
 <div id="crt" aria-hidden="true"></div>
 
 <script src="js/core.js"></script>

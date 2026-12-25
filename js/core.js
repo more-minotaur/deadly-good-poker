@@ -157,7 +157,7 @@ function newHand(o) {
   const r = o.rng || Math.random, d = shuffle(r);
   const g = { btn: o.btn, stack: o.stacks.map(s => s), bet: Array(N).fill(0), total: Array(N).fill(0), folded: Array(N).fill(false),
     acted: Array(N).fill(false), lock: Array(N).fill(false), cards: [], run: [], board: [], st: 0, turn: 0, cur: BB, min: BB,
-    raises: 0, callers: 0, limps: 0, agg: -1, opener: -1, done: '', log: [], styles: o.styles, hero: o.hero };
+    raises: 0, callers: 0, limps: 0, agg: -1, opener: -1, done: '', log: [], styles: o.styles, hero: o.hero, mood: o.mood || Array(N).fill(0), image: o.image || 0 };
   for (let p = 0; p < N; p++) g.cards.push([d[p * 2], d[p * 2 + 1]]);
   g.run = d.slice(18, 23);
   const s = (o.btn + 1) % N, b = (o.btn + 2) % N; put(g, s, SB); put(g, b, BB);
@@ -228,22 +228,30 @@ function ctx(g) {
   const p = g.turn, L = legal(g); let opp = 0, last = true, before = true;
   for (let k = 1; k < N; k++) { const q = (g.btn + k) % N; if (q === p) { before = false; continue; } if (!g.folded[q]) { opp++; if (!before && g.stack[q] > 0) last = false; } }
   if (p !== g.btn && !g.folded[g.btn] && g.stack[g.btn] > 0) last = false;
-  return { st: g.st, call: L.call, pot: potOf(g), stack: g.stack[p], bet: g.bet[p], cur: g.cur, minTo: L.minTo, maxTo: L.maxTo, can: L.canRaise,
+  // win: the chips this player could actually win (a short stack can't win more than it matches). hi: your table image, when it's your bet they face.
+  const mine = g.total[p] + L.call; let win = 0; for (let i = 0; i < N; i++) win += Math.min(g.total[i], mine);
+  return { win, hi: L.call > 0 && g.raises > 0 && g.agg === g.hero && p !== g.hero ? g.image || 0 : 0, st: g.st, call: L.call, pot: potOf(g), stack: g.stack[p], bet: g.bet[p], cur: g.cur, minTo: L.minTo, maxTo: L.maxTo, can: L.canRaise,
     opp, raises: g.raises, callers: g.callers, limps: g.limps, o: off(g, p), oo: g.opener < 0 ? -1 : off(g, g.opener), agg: g.agg === p, last };
 }
 
 /* ---------- opponents ---------- */
 const STYLES = {
-  rock:    { name: 'Granite', tag: 'Tight, passive', tip: 'Waits for strong hands. When Granite raises, believe it.', loose: .6, agg: .55, bluff: .04, sticky: -.05, trap: .1, chase: 0, size: .4, limp: .3, tell: 0, read: -.09 },
-  shark:   { name: 'Finn', tag: 'Solid, aggressive', tip: 'Plays good hands hard and picks sensible bluffs. The toughest seat.', loose: .95, agg: 1.1, bluff: .4, sticky: 0, trap: .08, chase: 0, size: .55, limp: 0, tell: 0, read: 0 },
-  maniac:  { name: 'Blaze', tag: 'Reckless raiser', tip: 'Raises with nearly anything. Call wider and let Blaze keep betting.', loose: 1.9, agg: 1.6, bluff: .95, sticky: .04, trap: 0, chase: .04, size: .9, limp: 0, tell: 0, read: .07 },
-  station: { name: 'Magnus', tag: 'Never folds', tip: 'Calls far too much. Bet good hands bigger and never bluff.', loose: 2, agg: .35, bluff: .03, sticky: .17, trap: .1, chase: .1, size: .4, limp: .75, tell: 0, read: -.05 },
-  bluffer: { name: 'Masque', tag: 'Loves to bluff', tip: 'Bets big with nothing, but folds when you push back.', loose: 1.25, agg: 1.15, bluff: 1, sticky: -.06, trap: 0, chase: 0, size: .8, limp: .05, tell: 0, read: .07 },
-  trapper: { name: 'Viper', tag: 'Slow-plays monsters', tip: 'Checks and calls with huge hands. Be careful when Viper wakes up late.', loose: .9, agg: .7, bluff: .2, trap: .75, sticky: .02, chase: 0, size: .6, limp: .25, tell: 0, read: -.03 },
-  gambler: { name: 'Dicey', tag: 'Chases every draw', tip: 'Pays too much to hit straights and flushes. Charge full price early.', loose: 1.6, agg: .9, bluff: .45, sticky: .07, trap: 0, chase: .15, size: .6, limp: .35, tell: 0, read: .02 },
-  rookie:  { name: 'Ducky', tag: 'Bet size gives it away', tip: 'Bets big with big hands and small with weak ones. Read the size.', loose: 1.5, agg: .6, bluff: .12, sticky: .08, trap: 0, chase: .05, size: .35, limp: .6, tell: 1, read: -.03 },
+  rock:    { name: 'Granite', tag: 'Tight, passive', tip: 'Waits for strong hands. When Granite raises, believe it.', loose: .6, agg: .55, bluff: .04, sticky: -.05, trap: .1, chase: 0, size: .4, limp: .3, tell: 0, read: -.09, temper: .3, aware: .5, acc: .65, strong: 'sits up straight', weak: 'taps the table', why: 'Quiet players often sit up when they plan to stay in the hand.' },
+  shark:   { name: 'Finn', tag: 'Solid, aggressive', tip: 'Plays good hands hard and picks sensible bluffs. The toughest seat.', loose: .95, agg: 1.1, bluff: .4, sticky: 0, trap: .08, chase: 0, size: .55, limp: 0, tell: 0, read: 0, temper: .12, aware: 1, acc: .5, strong: 'stares you down', weak: 'looks away', why: 'Finn acts on purpose, so ignore it and watch the betting instead.' },
+  maniac:  { name: 'Blaze', tag: 'Reckless raiser', tip: 'Raises with nearly anything. Call wider and let Blaze keep betting.', loose: 1.9, agg: 1.6, bluff: .95, sticky: .04, trap: 0, chase: .04, size: .9, limp: 0, tell: 0, read: .07, temper: .9, aware: .3, acc: .76, strong: 'goes quiet', weak: 'laughs loudly', why: 'When a loud player suddenly goes quiet, the hand has their full attention.' },
+  station: { name: 'Magnus', tag: 'Never folds', tip: 'Calls far too much. Bet good hands bigger and never bluff.', loose: 2, agg: .35, bluff: .03, sticky: .17, trap: .1, chase: .1, size: .4, limp: .75, tell: 0, read: -.05, temper: .5, aware: 0, acc: .75, strong: 'grabs chips early', weak: 'sighs', why: 'Someone who can\'t wait to put chips in usually likes their cards.' },
+  bluffer: { name: 'Masque', tag: 'Loves to bluff', tip: 'Bets big with nothing, but folds when you push back.', loose: 1.25, agg: 1.15, bluff: 1, sticky: -.06, trap: 0, chase: 0, size: .8, limp: .05, tell: 0, read: .07, temper: .8, aware: .7, acc: .76, strong: 'relaxes', weak: 'freezes', why: 'Bluffers often hold still because they\'re scared of giving something away.' },
+  trapper: { name: 'Viper', tag: 'Slow-plays monsters', tip: 'Checks and calls with huge hands. Be careful when Viper wakes up late.', loose: .9, agg: .7, bluff: .2, trap: .75, sticky: .02, chase: 0, size: .6, limp: .25, tell: 0, read: -.03, temper: .35, aware: .8, acc: .64, strong: 'looks bored', weak: 'leans in', why: 'Acting weak when strong is one of the oldest tricks at the table.' },
+  gambler: { name: 'Dicey', tag: 'Chases every draw', tip: 'Pays too much to hit straights and flushes. Charge full price early.', loose: 1.6, agg: .9, bluff: .45, sticky: .07, trap: 0, chase: .15, size: .6, limp: .35, tell: 0, read: .02, temper: .7, aware: .4, acc: .8, strong: 'stacks chips neatly', weak: 'bounces a leg', why: 'Nervous legs often mean someone is hoping for a card.' },
+  rookie:  { name: 'Ducky', tag: 'Bet size gives it away', tip: 'Bets big with big hands and small with weak ones. Read the size.', loose: 1.5, agg: .6, bluff: .12, sticky: .08, trap: 0, chase: .05, size: .35, limp: .6, tell: 1, read: -.03, temper: 1, aware: .2, acc: .9, strong: 'has shaking hands', weak: 'talks too much', why: 'Shaking hands are usually excitement about a big hand, not fear.' },
 };
-const SOLID = { loose: 1, agg: 1, bluff: .35, sticky: 0, trap: 0, chase: 0, size: .5, limp: 0, tell: 0, read: 0 };
+/* A player who has just lost a big pot plays looser and wilder until they cool off. */
+const steamed = {};
+function styleOf(g, p) {
+  const k = g.styles[p], s = STYLES[k] || SOLID, t = g.mood ? Math.round(clamp(g.mood[p] || 0, 0, 1) * 10) / 10 : 0; if (t < .1) return s;
+  return steamed[k + t] = steamed[k + t] || Object.assign({}, s, { loose: Math.min(2.3, s.loose * (1 + .6 * t)), agg: s.agg * (1 + .35 * t), bluff: Math.min(1, s.bluff + .35 * t), sticky: s.sticky + .07 * t, trap: s.trap * (1 - .7 * t), chase: s.chase + .05 * t });
+}
+const SOLID = { loose: 1, agg: 1, bluff: .35, sticky: 0, trap: 0, chase: 0, size: .5, limp: 0, tell: 0, read: 0, aware: 0 };
 const OPEN = [.45, .38, .3, .11, .12, .14, .17, .21, .28];
 const O = { f: 0, c: 0, r: [0, 0, 0], to: [0, 0, 0] };
 const P5 = x => Math.round(x / 5) * 5;
@@ -255,7 +263,7 @@ function sizes(c, a, b, d) {
    and their own hand (hs, dr, pf). Opponents act by sampling this. The coach reads ranges with it. */
 function policy(c, s, hs, dr, pf) {
   let r = 0, w0 = 1 - s.size * .8, w1 = 1, w2 = s.size * 1.2;
-  const odds = c.call > 0 ? c.call / (c.pot + c.call) : 0;
+  const odds = c.call > 0 ? c.call / ((c.win === undefined ? c.pot : c.win) + c.call) : 0, im = (c.hi || 0) * (s.aware || 0); // im: how your reputation changes their response
   if (c.st === 0) {
     if (c.raises === 0) {
       let t = Math.min(.88, OPEN[c.o] * s.loose); if (c.limps) t *= c.o === 2 ? 1 : .9;
@@ -270,13 +278,13 @@ function policy(c, s, hs, dr, pf) {
       const deep = c.call / (c.stack + c.bet);
       if (c.raises === 1) {
         const ok = OPEN[c.oo < 0 ? 5 : c.oo], sf = clamp(3 * BB / c.cur, .25, 1.15);
-        let t = (.075 + .22 * ok) * s.loose * sf * (c.o === 2 ? 2 : c.o === 1 ? .8 : 1) * (1 + .15 * c.callers); if (deep > .3) t = Math.min(t, .05 * Math.sqrt(s.loose));
+        let t = (.075 + .22 * ok) * s.loose * sf * (c.o === 2 ? 2 : c.o === 1 ? .8 : 1) * (1 + .15 * c.callers) * (1 + .3 * im); if (deep > .3) t = Math.min(t, .05 * Math.sqrt(s.loose));
         const r3 = (.02 + .07 * ok) * s.agg * Math.sqrt(sf); r = sg((r3 - pf) / .006) * (1 - s.trap * .5);
         const bl = s.bluff * .1 * (pf > t * .5 && pf < t * 1.7 ? 1 : 0) * (c.o === 2 || c.o === 1 || ok > .2 ? 1 : .5) * (deep > .2 ? 0 : 1); r = Math.min(.97, r + bl);
         const e = sg((t - pf) / (.08 * t + .006)); O.c = (1 - r) * e; O.f = 1 - r - O.c;
       } else {
         const wide = clamp(.33 / Math.max(.1, odds), .6, 2.6), k = c.raises > 2 ? .55 : 1;
-        let t = .05 * s.loose * wide * k; if (deep > .35) t = .032 * Math.sqrt(s.loose) * wide * (c.raises > 2 ? .8 : 1);
+        let t = .05 * s.loose * wide * k * (1 + .3 * im); if (deep > .35) t = .032 * Math.sqrt(s.loose) * wide * (c.raises > 2 ? .8 : 1);
         r = sg((.016 * Math.sqrt(s.agg) * k - pf) / .004); const e = sg((t - pf) / (.08 * t + .005)); O.c = (1 - r) * e; O.f = 1 - r - O.c;
       }
       const m = c.raises === 1 ? 3 : 2.3; sizes(c, c.cur * m + c.callers * c.cur, c.cur * (m + .4) + c.callers * c.cur, c.cur * (m + .9) + c.callers * c.cur);
@@ -289,7 +297,7 @@ function policy(c, s, hs, dr, pf) {
     if (s.tell) { w2 *= hs > .85 ? 6 : .15; w0 *= hs > .85 ? .3 : 2; }
     sizes(c, c.pot * .33, c.pot * .66, c.pot);
   } else {
-    const thr = .42 + .75 * odds + .07 * (c.raises - 1) + .025 * (c.st - 1) - s.sticky + .03 * (c.opp - 1);
+    const thr = .42 + .75 * odds + .07 * (c.raises - 1) + .025 * (c.st - 1) - s.sticky - .08 * im + .03 * (c.opp - 1);
     const pc = sg((hs - thr) / .04), need = odds - .06 - s.chase, pd = dr > 0 ? sg((dr - need) / .025) : 0, e = 1 - (1 - pc) * (1 - pd);
     const rt = .935 - .04 * (s.agg - .5) + .022 * (c.raises - 1), rv = sg((hs - rt) / .012) * clamp(.35 + .5 * s.agg, 0, .95) * (c.st < 3 ? 1 - s.trap : 1);
     const rb = c.raises < 2 ? s.bluff * (dr > .15 ? .25 : .05) * (1 - rv) * (hs > .5 && hs < .9 ? .4 : 1) : 0;
@@ -313,9 +321,32 @@ function botMove(c, style, own, board, u) {
   if (board.length) { const t = table(board); hs = t.hs[i]; dr = t.dr[i]; }
   return pick(policy(c, style, hs, dr, PF[CLS[i]]), u);
 }
-const botAct = (g, u) => botMove(ctx(g), STYLES[g.styles[g.turn]] || SOLID, g.cards[g.turn], g.board, u === undefined ? Math.random() : u);
+const botAct = (g, u) => botMove(ctx(g), styleOf(g, g.turn), g.cards[g.turn], g.board, u === undefined ? Math.random() : u);
 
 /* ---------- pre-flop charts (9 players, about 100 big blinds) ---------- */
+/* ---------- people: tells, tempers and your reputation ---------- */
+/* After a bet or call, an opponent sometimes gives something away. It depends only on their own cards. */
+const STRONG = .8, WEAK = .5;
+function showTell(g, u, v) { // looks at the last move made; u and v are random numbers
+  const e = g.log[g.log.length - 1]; if (!e || e.p === g.hero || !e.st || e.a.t === 'fold' || e.a.t === 'call' && !e.c.call) return null;
+  const s = STYLES[g.styles[e.p]], own = g.cards[e.p]; if (!s || u > (e.a.t === 'raise' ? .6 : .3)) return null;
+  const hs = table(g.run.slice(0, e.st + 2)).hs[comboId(own[0], own[1])];
+  return e.tell = v < tellOdds(s, hs) ? 'strong' : 'weak';
+}
+const tellOdds = (s, hs) => hs > STRONG ? s.acc : hs < WEAK ? 1 - s.acc : .5; // chance the sign shown is the "strong" one
+/* What the table feels after a hand, from things everyone saw: chips lost, bets made, cards shown down. */
+function aftermath(g, pay) {
+  const h = g.hero, mood = (g.mood || Array(N).fill(0)).map(x => x * .7), out = { mood, image: (g.image || 0) * .88, steam: [], caught: false };
+  for (let p = 0; p < N; p++) { const s = STYLES[g.styles[p]], lost = (g.total[p] - pay[p]) / BB; if (p === h || !s || lost < 20) continue; const b = mood[p]; mood[p] = clamp(b + s.temper * clamp(lost / 50, .4, 1), 0, 1); if (mood[p] >= .3 && b < .3) out.steam.push(p); }
+  const mine = g.log.filter(e => e.p === h), bets = mine.filter(e => e.a.t === 'raise'); let d = 0;
+  if (!mine.length) d = 0; else if (!bets.length && g.total[h] <= BB) d = -.07; else d = Math.min(.24, bets.length * .08);
+  if (g.done === 'showdown' && !g.folded[h] && bets.some(e => e.st)) { // your cards are face up after a hand you bet
+    const last = bets[bets.length - 1], hs = table(g.board).hs[comboId(g.cards[h][0], g.cards[h][1])];
+    if (last.st >= 2 && hs < WEAK) { d = .5; out.caught = true; } else if (hs > STRONG) d = -.25;
+  }
+  out.image = clamp(out.image + d, -1, 1); return out;
+}
+
 function parseRange(str) {
   const set = new Set(), add = (h, l, t) => { const a = 12 - h, b = 12 - l; set.add(h === l ? a * 13 + a : t === 's' ? a * 13 + b : b * 13 + a); };
   for (const x of str.split(',')) {
@@ -387,26 +418,33 @@ function chart(g) {
 function snapshot(g) {
   const s = JSON.parse(JSON.stringify(g)); s.cards = s.cards.map((c, i) => i === g.turn ? c : null); s.run = null; s.hero = g.turn; return s;
 }
-/* Each live opponent's likely hands, from every action they have taken this hand. */
-function ranges(g) {
-  const dead = new Uint8Array(52), out = []; for (const c of g.cards[g.turn].concat(g.board)) dead[c] = 1;
-  for (let p = 0; p < N; p++) {
-    if (p === g.turn || g.folded[p]) continue;
-    const w = new Float64Array(NC), s = STYLES[g.styles[p]] || SOLID; for (let i = 0; i < NC; i++) w[i] = dead[C1[i]] || dead[C2[i]] ? 0 : 1;
-    for (const e of g.log) if (e.p === p) {
-      const t = e.st ? table(g.board.slice(0, e.st + 2)) : null; let top = 0;
-      for (let i = 0; i < NC; i++) if (w[i] > 0) {
-        const o = policy(e.c, s, t ? t.hs[i] : 0, t ? t.dr[i] : 0, PF[CLS[i]]); let l;
-        if (e.a.t === 'fold') l = o.f; else if (e.a.t === 'call') l = o.c;
-        else { l = 0; let z = 0; for (let j = 0; j < 3; j++) { const q = Math.exp(-3 * Math.abs(Math.log(o.to[j] / e.a.to))); l += o.r[j] * q; z += q; } l *= 1 / Math.max(1, z); }
-        w[i] *= Math.max(l, .002); if (w[i] > top) top = w[i];
-      }
-      for (let i = 0; i < NC; i++) w[i] /= top;
+/* One player's likely hands, from every action (and tell) they have shown this hand. dead marks cards they can't hold. */
+function rangeOf(g, p, s, dead, noTell) {
+  const w = new Float64Array(NC); for (let i = 0; i < NC; i++) w[i] = dead[C1[i]] || dead[C2[i]] ? 0 : 1;
+  for (const e of g.log) if (e.p === p) {
+    const t = e.st ? table(g.board.slice(0, e.st + 2)) : null; let top = 0;
+    for (let i = 0; i < NC; i++) if (w[i] > 0) {
+      const o = policy(e.c, s, t ? t.hs[i] : 0, t ? t.dr[i] : 0, PF[CLS[i]]); let l;
+      if (e.a.t === 'fold') l = o.f; else if (e.a.t === 'call') l = o.c;
+      else { l = 0; let z = 0; for (let j = 0; j < 3; j++) { const q = Math.exp(-3 * Math.abs(Math.log(o.to[j] / e.a.to))); l += o.r[j] * q; z += q; } l *= 1 / Math.max(1, z); }
+      l = Math.max(l, .002); if (e.tell && t && !noTell) { const q = tellOdds(s, t.hs[i]); l *= e.tell === 'strong' ? q : 1 - q; }
+      w[i] *= l; if (w[i] > top) top = w[i];
     }
-    const cum = new Float64Array(NC); let a = 0; for (let i = 0; i < NC; i++) { a += w[i]; cum[i] = a; }
-    out.push({ p, w, cum, sum: a });
+    for (let i = 0; i < NC; i++) w[i] /= top;
   }
+  const cum = new Float64Array(NC); let a = 0; for (let i = 0; i < NC; i++) { a += w[i]; cum[i] = a; }
+  return { p, w, cum, sum: a };
+}
+const deadFor = (g, own) => { const d = new Uint8Array(52); for (const c of (own || []).concat(g.board)) d[c] = 1; return d; };
+function ranges(g) {
+  const dead = deadFor(g, g.cards[g.turn]), out = [];
+  for (let p = 0; p < N; p++) if (p !== g.turn && !g.folded[p]) out.push(rangeOf(g, p, styleOf(g, p), dead));
   return out;
+}
+/* How your betting looks from across the table. It never uses your cards: only what you've done, and the bet you're about to make. */
+function looksLike(g, a) {
+  const h = g.turn, x = Object.assign({}, g, { log: g.log.concat(a ? [{ p: h, st: g.st, c: ctx(g), a: { t: a.t, to: a.to || 0 } }] : []) });
+  return mix(g, rangeOf(x, h, Object.assign({}, SOLID, { bluff: clamp(.35 + .4 * (g.image || 0), .05, .9), loose: 1 + .5 * (g.image || 0) }), deadFor(g)));
 }
 const draw1 = (R, u) => { const x = u * R.sum; let lo = 0, hi = NC - 1; while (lo < hi) { const m = lo + hi >> 1; if (R.cum[m] > x) hi = m; else lo = m + 1; } return lo; };
 function candidates(g) {
@@ -433,8 +471,8 @@ function Analysis(snap) {
     for (let j = 0; j < need; j++) { const k = j + (r() * (live.length - j) | 0); const t = live[j]; live[j] = live[k]; live[k] = t; } pool.push(g.board.concat(live.slice(0, need)));
   }
   for (let i = pool.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-  let read = 0; for (const x of R) read += (STYLES[g.styles[x.p]] || SOLID).read / R.length;
-  const me = Object.assign({}, SOLID, { sticky: read }), sty = g.styles.map((s, i) => i === h ? me : STYLES[s] || SOLID);
+  let read = 0; for (const x of R) read += ((STYLES[g.styles[x.p]] || SOLID).read + .05 * (g.mood ? g.mood[x.p] : 0)) / R.length;
+  const me = Object.assign({}, SOLID, { sticky: read }), sty = g.styles.map((s, i) => i === h ? me : styleOf(g, i)), most = g.st ? 6000 : 12000;
   const deals = [], opts = candidates(g).map(mk); let eqSum = 0, eqN = 0;
   function mk(a) { return { t: a.t, to: a.to, v: [], fold: 0, cw: 0, cn: 0 }; }
   function deal(i) {
@@ -459,7 +497,7 @@ function Analysis(snap) {
     if (o.t === 'fold') { o.v.push(0); return; }
     const d = deal(i); if (!d) { o.v.push(0); return; }
     const s = { btn: g.btn, stack: g.stack.slice(), bet: g.bet.slice(), total: g.total.slice(), folded: g.folded.slice(), acted: g.acted.slice(), lock: g.lock.slice(),
-      run: d.run, board: g.board, st: g.st, turn: h, cur: g.cur, min: g.min, raises: g.raises, callers: g.callers, limps: g.limps, agg: g.agg, opener: g.opener, done: '', log: null };
+      run: d.run, board: g.board, st: g.st, turn: h, cur: g.cur, min: g.min, raises: g.raises, callers: g.callers, limps: g.limps, agg: g.agg, opener: g.opener, done: '', log: null, hero: g.hero, image: g.image };
     apply(s, o); let k = 0;
     while (!s.done) {
       const p = s.turn, id = d.ids[p]; let hs = 0, dr = 0; if (s.st) { const t = table(s.board); hs = t.hs[id]; dr = t.dr[id]; }
@@ -478,23 +516,37 @@ function Analysis(snap) {
     },
     equity(k) { for (let i = 0; i < k; i++) deal(i); return eqN ? eqSum / eqN : 0; },
     eq: () => eqN ? eqSum / eqN : 0,
-    done() { // enough deals to separate the top two options?
-      if (self.n >= 6000) return true; if (self.n < 800) return false;
-      const m = opts.map(o => mean(o.v)), b = m.indexOf(Math.max(...m)); return opts.every((o, i) => i === b || o.t === 'raise' && opts[b].t === 'raise' || Math.abs(m[b] - m[i]) > 4 * sePair(o.v, opts[b].v)) && self.n >= 1600;
+    se: (a, b) => sePair(a.v, b.v, need >= 2 ? pool.length : 0),
+    done() { // enough deals to separate the top options?
+      if (self.n >= most) return true; if (self.n < 1600) return false;
+      const m = opts.map(o => mean(o.v)), b = m.indexOf(Math.max(...m)); return opts.every((o, i) => i === b || o.t === 'raise' && opts[b].t === 'raise' && self.n >= 3000 || Math.abs(m[b] - m[i]) > 4 * self.se(o, opts[b]));
     },
   };
   return self;
 }
 const mean = v => { let s = 0; for (const x of v) s += x; return s / (v.length || 1); };
-function sePair(a, b) { const n = Math.min(a.length, b.length); let s = 0, q = 0; for (let i = 0; i < n; i++) { const d = a[i] - b[i]; s += d; q += d * d; } return Math.sqrt(Math.max(0, q / n - (s / n) ** 2) / n); }
+/* Standard error of the difference between two options. Deals that share the same board aren't independent, so they're averaged by board first. */
+function sePair(a, b, boards) {
+  let n = Math.min(a.length, b.length), d = []; for (let i = 0; i < n; i++) d.push(a[i] - b[i]);
+  if (boards > 1 && n > boards) { const t = Array(boards).fill(0), k = Array(boards).fill(0); d.forEach((x, i) => { t[i % boards] += x; k[i % boards]++; }); d = t.map((x, i) => x / k[i]); n = boards; }
+  const m = mean(d); let q = 0; for (const x of d) q += (x - m) ** 2; return Math.sqrt(q / n / Math.max(1, n - 1));
+}
 
-const GRADES = ['Perfect', 'Good', 'Slip', 'Mistake', 'Blunder'], POINTS = [100, 90, 60, 30, 0];
+const GRADES = ['Perfect', 'Good', 'Slip', 'Mistake', 'Blunder'];
+/* One scale everywhere, in big blinds given up: under .15 perfect, under .5 good, under 2 a slip, under 6 a mistake, then a blunder. */
+const level = x => x < .15 ? 0 : x < .5 ? 1 : x < 2 ? 2 : x < 6 ? 3 : 4;
+/* Score out of 100 from the big blinds given up, so one huge mistake can't hide behind easy folds. */
+const score = (lost, hands) => Math.round(100 * Math.exp(-lost / (9 + 1.1 * hands)));
 const LEAKS = {
   pf_loose: { name: 'Playing too many hands', fix: 'Fold more before the flop, above all from early seats.' },
   pf_tight: { name: 'Folding good starting hands', fix: 'Play more hands when you are on or near the button.' },
   pf_passive: { name: 'Calling instead of raising pre-flop', fix: 'If a hand is worth playing first in, raise it.' },
-  pf_wild: { name: 'Raising too much pre-flop', fix: 'Save re-raises for your best hands and a few good bluffs.' },
-  pf_size: { name: 'Odd pre-flop bet sizes', fix: 'Open to about 2.5 to 3 big blinds. Re-raise to about 3 times the raise.' },
+  pf_size: { name: 'Odd pre-flop bet sizes', fix: 'Open to about 2.5 to 3 big blinds, plus one for each player who has called.' },
+  pf_call: { name: 'Playing weak hands against a raise', fix: 'Someone has shown strength, so continue with fewer hands than you would open.' },
+  pf_over: { name: 'Folding too much to raises', fix: 'Look at who raised. Defend more against players who raise with anything.' },
+  pf_flat: { name: 'Just calling with your best hands', fix: 'Re-raise your strongest hands so weaker ones pay to stay in.' },
+  pf_wild: { name: 'Re-raising too much pre-flop', fix: 'Save re-raises for your best hands and a few good bluffs.' },
+  pf_size3: { name: 'Odd re-raise sizes', fix: 'Re-raise to about 3 times the raise.' },
   call: { name: 'Calling when you should fold', fix: 'Compare your chance of winning with the price before you call.' },
   fold: { name: 'Folding when you should continue', fix: 'With a good price you only need to win some of the time.' },
   miss_value: { name: 'Missing bets with good hands', fix: 'Bet when worse hands will call.' },
@@ -514,55 +566,87 @@ function mix(g, R) { // rough make-up of one opponent's likely hands
   for (let i = 0; i < NC; i++) if (R.w[i] > 0) { if (t.hs[i] > .86) s += R.w[i]; else if (t.dr[i] > .15) d += R.w[i]; else if (t.hs[i] > .55) m += R.w[i]; else w += R.w[i]; }
   const z = s + m + d + w; return { strong: s / z, medium: m / z, draws: d / z, weak: w / z };
 }
+/* The most recent tell still on show from someone in the hand, on this street. */
+function tellNow(g) { for (let i = g.log.length - 1; i >= 0 && g.log[i].st === g.st; i--) { const e = g.log[i]; if (e.tell && !g.folded[e.p]) return e; } return null; }
+/* The opponent worth reading right now (whoever is betting, or the only one left) and what they probably hold. */
+function readOn(g) {
+  const live = []; for (let p = 0; p < N; p++) if (p !== g.turn && !g.folded[p]) live.push(p);
+  const p = g.agg >= 0 && live.includes(g.agg) && ctx(g).call > 0 ? g.agg : live.length === 1 ? live[0] : -1; if (p < 0 || !g.st) return null;
+  return { p, mix: mix(g, rangeOf(g, p, styleOf(g, p), deadFor(g, g.cards[g.turn]))) };
+}
+/* The human side of one decision: tells, tempers, habits, and what your own betting says. */
+function people(g, a, c, R, bluffing) {
+  const out = [], name = p => STYLES[g.styles[p]].name, t = tellNow(g), h = g.turn;
+  if (t && STYLES[g.styles[t.p]]) {
+    const s = STYLES[g.styles[t.p]], n = name(t.p), line = n + ' ' + s[t.tell] + '. ';
+    if (s.acc <= .5) out.push({ k: 'Tell', t: line + s.why });
+    else {
+      const d = deadFor(g, g.cards[h]), st = styleOf(g, t.p), x = mix(g, rangeOf(g, t.p, st, d)).strong, y = mix(g, rangeOf(g, t.p, st, d, true)).strong;
+      out.push({ k: 'Tell', t: line + s.why + ' From ' + n + ' it ' + (s.acc > .7 ? 'usually' : 'slightly more often') + ' means ' + (t.tell === 'strong' ? 'strength' : 'weakness') + '. It moves a strong hand from ' + pc(y) + ' to ' + pc(x) + ' likely.' });
+    }
+  }
+  const hot = R.map(x => x.p).filter(p => g.mood && g.mood[p] >= .3).sort((x, y) => g.mood[y] - g.mood[x])[0];
+  if (hot !== undefined) out.push({ k: 'Mood', t: name(hot) + ' is steaming after losing a big pot, so expect looser calls and wilder bets. ' + (g.st ? 'Bet your good hands bigger and skip the fancy bluffs.' : 'Good hands go up in value here.') });
+  if (g.st && a.t === 'raise') {
+    const l = looksLike(g, a), real = l.strong + l.medium, aware = R.some(x => (STYLES[g.styles[x.p]] || SOLID).aware >= .5), only = R.length === 1 ? R[0].p : -1;
+    if (bluffing && only >= 0 && STYLES[g.styles[only]].sticky > .1) out.push({ k: 'Who you\'re up against', t: name(only) + ' hardly ever folds, so there\'s nobody to bluff. Wait for a real hand.' });
+    else if (bluffing) out.push({ k: 'Your story', t: 'From across the table, your betting this hand looks like a good hand about ' + pc(real) + ' of the time. ' + (real >= .7 ? 'That\'s a believable bluff.' : real >= .5 ? 'They have some reason to doubt it.' : 'It doesn\'t add up, so expect to get called.') });
+    if (aware && Math.abs(g.image || 0) >= .25) out.push({ k: 'Your image', t: g.image < 0 ? 'You\'ve been folding a lot, so the players paying attention give your bets extra respect. ' + (bluffing ? 'That\'s when bluffs work.' : 'Don\'t expect many weak calls.') : 'You\'ve been betting a lot, so they\'ll call you lighter. ' + (bluffing ? 'It\'s a bad time to bluff.' : 'That gets your good hands paid.') });
+  } else if (c.call > 0 && g.agg >= 0 && g.agg !== h && !g.folded[g.agg] && STYLES[g.styles[g.agg]] && !out.length) out.push({ k: 'Who you\'re up against', t: STYLES[g.styles[g.agg]].tip });
+  return out.slice(0, 3);
+}
 /* Grades one decision. Pass an Analysis that is already running, or it makes one. */
 function grade(snap, a, an, ms) {
   const g = snap, c = ctx(g), ch = chart(g), hole = g.cards[g.turn]; an = an || Analysis(snap);
-  const out = { st: g.st, hole, board: g.board, pot: c.pot, call: c.call, pos: POS[c.o], a: { t: a.t, to: a.to || 0 }, did: act(a, c), c, lines: [], opps: [], rows: [] };
+  const kind = g.st ? c.call > 0 ? 'face' : 'bet' : c.raises ? 'vs' : 'open';
+  const out = { st: g.st, kind, hole, board: g.board, pot: c.pot, call: c.call, pos: POS[c.o], a: { t: a.t, to: a.to || 0 }, did: act(a, c), c, lines: [], opps: [], rows: [], close: false };
   const made = g.st ? handName(hole.concat(g.board)) : '', dw = drawInfo(hole, g.board); out.made = made;
   for (const x of an.R) { const e = { p: x.p, style: g.styles[x.p] }; if (g.st) e.mix = mix(g, x); out.opps.push(e); }
-  if (ch) {
-    const k = ch.cls, nm = clsName(k), w = ch.w[a.t], p = PF[k]; let cost = 0; out.chart = ch; out.best = ch.best; out.eq = an.equity(1500);
-    const rgood = c.raises ? c.cur * 3 + c.callers * c.cur : BB * (3 + c.limps); // a normal size here
-    const say = { fold: 'fold', call: c.call > 0 ? 'call ' + c.call : 'check', raise: (c.raises ? 're-raise to about ' : 'raise to about ') + Math.min(rgood, c.maxTo) };
-    out.should = say[ch.best];
-    const extra = c.raises ? c.call / BB : 1.5;
-    if (w < .4) {
-      const gap = Math.max(0, p - ch.play);
-      if (a.t === 'fold') cost = .35 + Math.max(0, (ch.play - p) / ch.play) ** 3 * (c.raises ? 4 : 3) + (p < .03 ? 1.5 : 0);
-      else if (ch.best === 'fold') cost = clamp(.3 + gap * (a.t === 'raise' ? 3 : 1.6) * Math.min(extra, 5), .3, 6);
-      else if (ch.best === 'raise') cost = .35 + (p < .03 ? 1.2 : p < .07 ? .4 : 0);
-      else cost = .4 + (c.raises > 1 ? 1.5 : 0);
-      out.leak = ch.best === 'fold' ? 'pf_loose' : a.t === 'fold' ? 'pf_tight' : ch.best === 'raise' ? 'pf_passive' : 'pf_wild';
-    } else if (w < .9) cost = .05;
+  const run = () => { const t0 = Date.now(); while (!an.done() && Date.now() - t0 < (ms || 1200)) an.step(60); };
+  if (ch) { // before the flop: the standard play is the yardstick, and the simulation says what leaving it cost against these players
+    const k = ch.cls, nm = clsName(k), w = ch.w[a.t], p = PF[k], rgood = c.raises ? c.cur * 3 + c.callers * c.cur : BB * (3 + c.limps); out.chart = ch; out.best = ch.best; out.eq = an.equity(1500);
+    const std = { t: ch.best, to: ch.best === 'raise' ? clamp(rgood, c.minTo, c.maxTo) : 0 }, mine = an.add(a), ref = an.add(std); run();
+    const say = { fold: 'fold', call: c.call > 0 ? 'call ' + c.call : 'check', raise: (c.raises ? 're-raise to about ' : 'raise to about ') + std.to }; out.should = say[ch.best];
+    const ev = o => mean(o.v) / BB, raw = mine === ref ? 0 : ev(ref) - ev(mine), se = mine === ref ? 0 : an.se(ref, mine) / BB, vf = an.opts.find(o => o.t === 'fold');
+    const lo = c.raises ? c.cur * 2.2 : BB * 2, hi = c.raises ? c.cur * 4.6 + c.callers * c.cur : BB * (4.2 + c.limps * 1.5), size = a.t !== 'raise' ? 0 : a.to > hi ? 1 : a.to < lo ? -1 : 0;
+    const ok = w >= .4 && !size, op = c.raises && g.opener !== g.turn && STYLES[g.styles[g.opener]] ? STYLES[g.styles[g.opener]].name : '', them = op ? 'against ' + op : 'at this table', sure = Math.abs(raw) > 2.5 * se;
+    // Habits that cost against people even when this simulated table lets them slide: weak hands, folding clear ones, and huge pre-flop bets.
+    const good = a.t === 'fold' && w < .1 && ch.play - p > .05, wild = size === 1 && a.to > hi * 2.5, far = w < .1 && a.t !== 'fold' && p - ch.play > .1; let note = '';
+    if (ok) {
+      out.g = w >= .9 ? 0 : 1; out.cost = 0;
+      const loses = vf && a.t !== 'fold' && ev(mine) < -1 && -ev(mine) > 2.5 * an.se(vf, mine) / BB;
+      if (loses) { out.g = 1; note = 'It\'s the standard play, but ' + them + ' it lost about ' + bbs(-ev(mine)) + ' on average. Folding is fine here too.'; }
+      else if (a.t === 'fold') { const alt = an.opts.filter(o => o.t === 'call').find(o => ev(o) > 1 && ev(o) > 2.5 * an.se(o, mine) / BB); if (alt && op) note = 'You can play more hands ' + them + ', though. Calling made about ' + bbs(ev(alt)) + ' on average.'; }
+    } else if (raw >= .5 && sure || wild || far && !(raw < 0 && sure) || good && !(op && raw < 0 && sure)) { out.cost = Math.max(raw, .5); out.g = level(out.cost); }
+    else if (raw >= .5) { out.cost = 0; out.g = 1; out.close = true; }
+    else { out.cost = Math.max(0, raw); out.g = 1; note = a.t === 'call' && ch.best === 'raise' ? 'Calling did fine at this table, but make ' + (c.raises ? 're-raising' : 'raising') + ' your habit here. It can win the pot at once, and it makes your good hands harder to read.' : raw < -.5 && sure && op ? 'By the book you\'d ' + out.should + ', but ' + them + ' your play did better by about ' + bbs(-raw) + '.' : 'By the book you\'d ' + out.should + ', but ' + them + ' your play gave up almost nothing.'; }
+    if (out.g > 1) out.leak = a.t === 'fold' ? c.raises ? 'pf_over' : 'pf_tight' : size && w >= .4 ? c.raises ? 'pf_size3' : 'pf_size' : ch.best === 'fold' ? c.raises ? 'pf_call' : 'pf_loose' : ch.best === 'raise' ? c.raises ? 'pf_flat' : 'pf_passive' : 'pf_wild';
     const pl = pc(ch.play);
     if (c.raises === 0 && c.o !== 2) out.lines.push(c.limps ? 'From here you can play about ' + pl + ' of hands once someone has limped.' : (c.o === 0 || c.o === 1 ? 'Few players are left to act, so you can open about ' : (c.o === 3 ? 8 : 11 - c.o) + ' players still act after you, so open only about ') + pl + ' of hands.');
     else if (c.o === 2 && !c.raises) out.lines.push('You see the flop for free. Raise only your stronger hands.');
-    else out.lines.push('Against this raise, continue with about ' + pl + ' of hands and re-raise about ' + pc(ch.raise) + '.');
-    out.lines.push(nm + (p > .5 ? ' is in the weaker half of starting hands. ' : ' ranks around the top ' + Math.max(1, Math.round(p * 100)) + '% of starting hands. ') + (w >= .9 ? 'This is the standard play.' : w >= .4 ? 'It\'s a borderline hand here, so either choice is fine.' : ch.best === 'fold' ? 'It isn\'t strong enough for this seat.' : a.t === 'fold' ? 'That\'s good enough to play here.' : ch.best === 'raise' ? 'Raising can win the pot at once and makes weaker hands pay.' : 'Raising pushes out weaker hands and leaves you against better ones.'));
-    if (a.t === 'raise' && w >= .4 && a.to < c.maxTo + 1) {
-      const lo = c.raises ? c.cur * 2.2 : BB * 2, hi = c.raises ? c.cur * 4.6 + c.callers * c.cur : BB * (4.2 + c.limps * 1.5);
-      if (a.to > hi) { const z = a.to / hi; cost = Math.max(cost, clamp(.35 + (z - 1) * .5, .35, 5)); out.leak = 'pf_size'; out.should = 'raise to about ' + rgood; out.lines.push('Your size is too big. Weaker hands fold and better ones stay in. About ' + rgood + ' does the job.'); }
-      else if (a.to < lo) { cost = Math.max(cost, .3); out.leak = 'pf_size'; out.should = 'raise to about ' + rgood; out.lines.push('Your size is too small. It gives everyone a cheap look at the flop.'); }
-    }
-    out.cost = cost; out.g = cost === 0 ? 0 : cost < .3 ? 1 : cost <= .75 ? 2 : cost <= 1.8 ? 3 : 4; out.est = true;
-    if (out.g > 1 && !out.leak) out.leak = 'pf_loose';
-    return out;
+    else out.lines.push('Against a typical raise here, continue with about ' + pl + ' of hands and re-raise about ' + pc(ch.raise) + '.');
+    out.lines.push(nm + (p > .5 ? ' is in the weaker half of starting hands.' : ' ranks around the top ' + Math.max(1, Math.round(p * 100)) + '% of starting hands.') + (note ? '' : out.close ? ' These two plays came out too close to separate.' : ok ? w >= .9 ? ' This is the standard play.' : ' It\'s a borderline hand here, so either choice is fine.' : ''));
+    if (note) out.lines.push(note);
+    if (out.g > 1) out.lines.push(size === 1 ? (ch.best === 'fold' ? 'That\'s far too much to risk with a hand that isn\'t strong enough for this seat.' : 'Your size is too big. Weaker hands fold and better ones stay in.') : size === -1 && w >= .4 ? 'Your size is too small. It gives everyone a cheap look at the flop.' : ch.best === 'fold' ? 'It isn\'t strong enough for this seat.' : a.t === 'fold' ? 'That\'s good enough to play here.' : ch.best === 'raise' ? 'Raising can win the pot at once and makes weaker hands pay.' : 'Raising pushes out weaker hands and leaves you against better ones.');
+    out.table = [ref, mine, vf].filter((o, i, x) => o && x.indexOf(o) === i).map(o => ({ name: act(o, c), ev: ev(o), mine: o === mine, std: o === ref })); out.n = an.n;
+    out.people = people(g, a, c, an.R, false); return out;
   }
-  const mine = an.add(a), t0 = Date.now(); while (!an.done() && Date.now() - t0 < (ms || 1200)) an.step(60);
-  const m = an.opts.map(o => mean(o.v) / BB), b = m.indexOf(Math.max(...m)), best = an.opts[b], mi = an.opts.indexOf(mine), pot = c.pot / BB;
-  const raw = m[b] - m[mi], se = mi === b ? 0 : sePair(best.v, mine.v) / BB, loss = Math.max(0, raw - 1.2 * se), rel = loss / pot;
-  const lvl = (x, t) => t.reduce((s, v) => s + (x > v), 0); out.g = Math.min(lvl(rel, [.015, .05, .13, .3]), lvl(loss, [.15, .5, 2, 6]));
-  out.cost = out.g > 1 ? raw : out.g ? loss : 0; const shown = out.g < 1 ? mine : best; out.best = shown.t; out.should = act(shown, c); out.eq = an.eq(); out.need = c.call > 0 ? c.call / (c.pot + c.call) : 0; out.n = an.n;
+  const mine = an.add(a); run();
+  const m = an.opts.map(o => mean(o.v) / BB), b = m.indexOf(Math.max(...m)), best = an.opts[b], mi = an.opts.indexOf(mine);
+  const raw = m[b] - m[mi], se = mi === b ? 0 : an.se(best, mine) / BB, need = c.call > 0 ? c.call / (c.win + c.call) : 0;
+  out.close = raw >= .5 && raw < 2.5 * se; out.g = out.close ? 1 : level(raw); out.cost = out.close ? 0 : raw;
+  const shown = out.g < 1 ? mine : best; out.best = shown.t; out.should = act(shown, c); out.eq = an.eq(); out.need = need; out.n = an.n;
   out.rows = an.opts.map((o, i) => ({ name: act(o, c), ev: m[i], loss: Math.max(0, m[b] - m[i]), mine: i === mi, best: i === b, fold: o.t === 'raise' ? o.fold / (o.v.length || 1) : 0, called: o.cn ? o.cw / o.cn : 0 })).sort((x, y) => y.ev - x.ev);
-  const e = out.eq, need = out.need, bf = best.t === 'raise' ? best.fold / best.v.length : 0, bq = best.cn ? best.cw / best.cn : 0, mf = mine.t === 'raise' ? mine.fold / mine.v.length : 0, mq = mine.cn ? mine.cw / mine.cn : 0;
+  const e = out.eq, bf = best.t === 'raise' ? best.fold / best.v.length : 0, bq = best.cn ? best.cw / best.cn : 0, mf = mine.t === 'raise' ? mine.fold / mine.v.length : 0, mq = mine.cn ? mine.cw / mine.cn : 0;
   const nO = an.R.length, who = nO === 1 ? STYLES[g.styles[an.R[0].p]].name : nO + ' opponents', bad = out.g > 1;
-  if (g.st) out.lines.push('You have ' + (/^(Pair|Straight|Flush|Full|Royal)/.test(made) ? 'a ' : '') + made.charAt(0).toLowerCase() + made.slice(1).replace(/^wo/, 'wo') + (dw.name ? ' with ' + dw.name + ' (' + dw.outs + ' outs)' : '') + '. Against the hands ' + who + ' would play this way, you win about ' + pc(e) + '.');
+  if (g.st) out.lines.push('You have ' + (/^(Pair|Straight|Flush|Full|Royal)/.test(made) ? 'a ' : '') + made.charAt(0).toLowerCase() + made.slice(1) + (dw.name ? ' with ' + dw.name + ' (' + dw.outs + ' outs)' : '') + '. Against the hands ' + who + ' would play this way, you win about ' + pc(e) + '.');
   else out.lines.push('Against the hands ' + who + ' would play this way, you win about ' + pc(e) + '.');
-  if (c.call > 0) out.lines.push('Calling costs ' + c.call + ' to win ' + c.pot + ', so you need ' + pc(need) + ' to break even.' + (g.st < 3 && c.stack > c.call ? ' Later betting shifts that a little.' : ''));
-  if (bad) {
+  if (c.call > 0) out.lines.push('Calling costs ' + c.call + ' to win ' + c.win + ', so you need ' + pc(need) + ' to break even.' + (g.st < 3 && c.stack > c.call ? ' Later betting shifts that a little.' : ''));
+  if (out.close) out.lines.push('This one is too close to call. Your move and the top choice came out about even, so go with your read of the player.');
+  else if (bad) {
     if (a.t === 'fold') { out.leak = 'fold'; out.lines.push(e >= need ? 'You win often enough to continue, so folding gives up money.' : best.t === 'raise' ? 'Folding misses a good chance to raise. Everyone folds about ' + pc(bf) + ' of the time.' : 'You\'re a little short on price, but what you can win on later cards makes up for it.'); }
     else if (best.t === 'fold') { out.leak = a.t === 'call' ? 'call' : 'bad_bet'; out.lines.push(a.t === 'call' ? (e < need ? 'You don\'t win often enough for that price.' : 'The price looks close, but you\'d face more bets and rarely improve.') : 'They fold only about ' + pc(mf) + ' of the time, and when called you win just ' + pc(mq) + '.'); }
-    else if (a.t === 'call' && best.t === 'raise') { const v = bq > .5 || e > .55; out.leak = v ? 'miss_value' : 'miss_bluff'; out.lines.push(v ? 'You\'re ahead often enough to bet for value. When called you still win about ' + pc(bq) + '.' : 'A bet wins the pot at once about ' + pc(bf) + ' of the time, and you can still improve when called.'); }
+    else if (a.t === 'call' && best.t === 'raise') { const v = bq > .5 || e > .55; out.leak = v ? 'miss_value' : 'miss_bluff'; out.lines.push(v ? 'You\'re ahead often enough to ' + (c.call > 0 ? 'raise' : 'bet') + ' for value. When called you still win about ' + pc(bq) + '.' : 'A ' + (c.call > 0 ? 'raise' : 'bet') + ' wins the pot at once about ' + pc(bf) + ' of the time' + (g.st < 3 ? ', and you can still improve when called.' : '.')); }
     else if (a.t === 'raise' && best.t === 'call') { out.leak = 'bad_bet'; out.lines.push('This makes weaker hands fold and stronger ones continue. When called you win only ' + pc(mq) + '.'); }
     else { out.leak = 'size'; const bluff = mq < .4 && e < .45; out.lines.push(best.to > mine.to
       ? (bluff ? 'This is a bluff, and a bigger bet works more often. Everyone folds about ' + pc(bf) + ' of the time, against ' + pc(mf) + ' for your size.' : bf > mf + .08 ? 'A bigger size wins the pot at once more often, about ' + pc(bf) + ' against ' + pc(mf) + ', and charges more to anyone who calls.' : 'A bigger size earns more, because worse hands still call it.')
@@ -571,7 +655,7 @@ function grade(snap, a, an, ms) {
   else if (a.t === 'fold') out.lines.push('Continuing loses money on average, so letting it go is right.');
   else if (c.call > 0) out.lines.push(e >= need ? 'You\'re getting the right price.' : 'What you can win later makes up for the slightly high price.');
   else out.lines.push('Checking keeps the pot small and keeps weaker hands in.');
-  return out;
+  out.people = people(g, a, c, an.R, a.t === 'raise' && mq < .4 && e < .45); return out;
 }
 
 /* ---------- practice spots ---------- */
@@ -581,14 +665,27 @@ const DRILLS = {
   bet: { name: 'Bet or check', test: (g, c) => c.st > 0 && c.call === 0 },
   facing: { name: 'Facing a bet', test: (g, c) => c.st > 0 && c.call > 0 },
   river: { name: 'River decisions', test: (g, c) => c.st === 3 },
+  read: { name: 'Read the player', test: (g, c) => c.st > 0 && c.call > 0 && !!tellNow(g) },
 };
-const LEAKDRILL = { pf_loose: 'open', pf_tight: 'open', pf_passive: 'open', pf_wild: 'vsraise', pf_size: 'open', call: 'facing', fold: 'facing', miss_value: 'bet', miss_bluff: 'bet', bad_bet: 'bet', size: 'bet' };
+const LEAKDRILL = { pf_loose: 'open', pf_tight: 'open', pf_passive: 'open', pf_size: 'open', pf_call: 'vsraise', pf_over: 'vsraise', pf_flat: 'vsraise', pf_wild: 'vsraise', pf_size3: 'vsraise', call: 'facing', fold: 'facing', miss_value: 'bet', miss_bluff: 'bet', bad_bet: 'bet', size: 'bet' };
+/* Sometimes one player arrives already annoyed about an earlier hand. */
+function someMood(styles, hero, r) { const m = Array(N).fill(0); if (r() < .45) { const p = (hero + 1 + (r() * (N - 1) | 0)) % N, s = STYLES[styles[p]]; if (s && s.temper > .25) m[p] = .5 + .4 * s.temper; } return m; }
+/* Deals until you have a hand with a real decision, and remembers how the others played before you. A few close folds are left in. */
+function dealPlayable(styles, hero, r) {
+  r = r || Math.random; const mood = someMood(styles, hero, r); let start = null, moves = [];
+  for (let t = 0; t < 400; t++) {
+    const g = newHand({ btn: r() * N | 0, stacks: Array(N).fill(START), styles, hero, rng: r, mood }); start = JSON.parse(JSON.stringify(g)); moves = [];
+    while (!g.done && g.turn !== hero) { const a = botAct(g, r()); moves.push(a); apply(g, a); }
+    if (g.done || g.st) continue; const x = chart(g); if (!x || x.w.fold <= .7 || PF[x.cls] - x.play < .06 && r() < .25) break;
+  }
+  return { g: start, moves };
+}
 function spot(kind, styles, hero, r) {
   r = r || Math.random; const D = DRILLS[kind]; let any = null;
   for (let t = 0; t < 1500; t++) {
-    const g = newHand({ btn: r() * N | 0, stacks: Array(N).fill(START), styles, hero, rng: r });
+    const g = newHand({ btn: r() * N | 0, stacks: Array(N).fill(START), styles, hero, rng: r, mood: someMood(styles, hero, r) });
     while (!g.done) {
-      if (g.turn !== hero) { apply(g, botAct(g, r())); continue; }
+      if (g.turn !== hero) { apply(g, botAct(g, r())); showTell(g, r(), r()); continue; }
       const c = ctx(g);
       if (D.test(g, c)) {
         any = g; let keep = true;
@@ -602,7 +699,7 @@ function spot(kind, styles, hero, r) {
   }
   return any;
 }
-return { BB, SB, START, N, RS, SS, POS, POSS, STREET, STYLES, SOLID, GRADES, POINTS, LEAKS, DRILLS, LEAKDRILL, PF, CLS, C1, C2, rng, cs, parseCard, evalCards, handName, clsOf, clsName, clsCombos, comboId,
-  off, newHand, legal, apply, settle, potOf, ctx, policy, botMove, botAct, chart, snapshot, ranges, table, drawInfo, Analysis, grade, act, bbs, pc, spot, parseRange, mean };
+return { BB, SB, START, N, RS, SS, POS, POSS, STREET, STYLES, SOLID, GRADES, LEAKS, DRILLS, LEAKDRILL, PF, CLS, C1, C2, rng, cs, parseCard, evalCards, handName, clsOf, clsName, clsCombos, comboId,
+  off, newHand, legal, apply, settle, potOf, ctx, policy, botMove, botAct, chart, snapshot, ranges, rangeOf, looksLike, mix, tellNow, readOn, showTell, aftermath, styleOf, score, level, dealPlayable, table, drawInfo, Analysis, grade, act, bbs, pc, spot, parseRange, mean };
 }
 if (typeof module !== 'undefined') module.exports = PokerCore;
