@@ -148,30 +148,32 @@ function drawInfo(hole, board) {
   return { outs, name };
 }
 
-/* ---------- betting rules: 9-handed no-limit hold'em ---------- */
-const off = (g, p) => (p - g.btn + N) % N; // 0 button, 1 small blind, 2 big blind, 3 first to act
+/* ---------- betting rules: no-limit hold'em for two to nine players ---------- */
+/* Seat names count back from the button, so with fewer players the early seats are the ones missing. Heads-up, the button is the small blind. */
+const off = (g, p) => { const n = g.stack.length, r = (p - g.btn + n) % n; return n === 2 ? r + 1 : r < 3 ? r : r + 9 - n; }; // 0 button, 1 small blind, 2 big blind, 3 first to act
 const POS = ['Button', 'Small blind', 'Big blind', 'Under the gun', 'UTG+1', 'Middle', 'Lojack', 'Hijack', 'Cutoff'];
 const POSS = ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'LJ', 'HJ', 'CO'];
 function shuffle(r) { const d = Array.from({ length: 52 }, (_, i) => i); for (let i = 51; i > 0; i--) { const j = r() * (i + 1) | 0; const t = d[i]; d[i] = d[j]; d[j] = t; } return d; }
 function newHand(o) {
-  const r = o.rng || Math.random, d = shuffle(r);
-  const g = { btn: o.btn, stack: o.stacks.map(s => s), bet: Array(N).fill(0), total: Array(N).fill(0), folded: Array(N).fill(false),
+  const r = o.rng || Math.random, d = shuffle(r), N = o.stacks.length, BB = o.bb || 10, SB = BB / 2;
+  const g = { bb: BB, btn: o.btn, stack: o.stacks.map(s => s), bet: Array(N).fill(0), total: Array(N).fill(0), folded: Array(N).fill(false),
     acted: Array(N).fill(false), lock: Array(N).fill(false), cards: [], run: [], board: [], st: 0, turn: 0, cur: BB, min: BB,
     raises: 0, callers: 0, limps: 0, agg: -1, opener: -1, done: '', log: [], styles: o.styles, hero: o.hero, mood: o.mood || Array(N).fill(0), image: o.image || 0 };
   for (let p = 0; p < N; p++) g.cards.push([d[p * 2], d[p * 2 + 1]]);
   g.run = d.slice(18, 23);
-  const s = (o.btn + 1) % N, b = (o.btn + 2) % N; put(g, s, SB); put(g, b, BB);
-  g.turn = (o.btn + 3) % N; return g;
+  const s = (o.btn + (N > 2 ? 1 : 0)) % N, b = (s + 1) % N; put(g, s, SB); put(g, b, BB);
+  g.turn = (b + 1) % N; if (!g.stack[g.turn]) street(g, 1); // heads-up and already all-in from the blind
+  return g;
 }
 function put(g, p, x) { x = Math.min(x, g.stack[p]); g.stack[p] -= x; g.bet[p] += x; g.total[p] += x; return x; }
-const potOf = g => { let s = 0; for (let i = 0; i < N; i++) s += g.total[i]; return s; };
+const potOf = g => { let s = 0; for (let i = 0; i < g.total.length; i++) s += g.total[i]; return s; };
 function legal(g) {
-  const p = g.turn, call = Math.min(g.cur - g.bet[p], g.stack[p]), maxTo = g.bet[p] + g.stack[p];
+  const N = g.stack.length, p = g.turn, call = Math.min(g.cur - g.bet[p], g.stack[p]), maxTo = g.bet[p] + g.stack[p];
   let other = false; for (let i = 0; i < N; i++) if (i !== p && !g.folded[i] && g.stack[i] > 0) other = true;
   return { call, minTo: Math.min(g.cur + g.min, maxTo), maxTo, canRaise: other && maxTo > g.cur && !g.lock[p] };
 }
 function apply(g, a) {
-  const p = g.turn, L = legal(g);
+  const N = g.stack.length, p = g.turn, L = legal(g);
   if (g.log) g.log.push({ p, st: g.st, c: ctx(g), a: { t: a.t, to: a.to || 0 }, pot: potOf(g) });
   if (a.t === 'fold') g.folded[p] = true;
   else if (a.t === 'raise' && L.canRaise) {
@@ -196,8 +198,9 @@ function apply(g, a) {
   street(g, can);
 }
 function street(g, can) {
+  const N = g.stack.length;
   for (let i = 0; i < N; i++) { g.bet[i] = 0; g.acted[i] = false; g.lock[i] = false; }
-  g.cur = 0; g.min = BB; g.raises = 0; g.callers = 0;
+  g.cur = 0; g.min = g.bb || 10; g.raises = 0; g.callers = 0;
   if (can <= 1) { g.st = 4; g.board = g.run.slice(0, 5); g.done = 'showdown'; return; }
   g.st++;
   if (g.st === 4) { g.done = 'showdown'; return; }
@@ -205,7 +208,7 @@ function street(g, can) {
   for (let k = 1; k <= N; k++) { const q = (g.btn + k) % N; if (!g.folded[q] && g.stack[q] > 0) { g.turn = q; return; } }
 }
 function settle(g, sc) { // pays main and side pots; returns what each seat collects
-  const pay = Array(N).fill(0), t = g.total.slice();
+  const N = g.total.length, pay = Array(N).fill(0), t = g.total.slice();
   const score = sc || g.cards.map((c, i) => g.folded[i] || g.done === 'fold' ? 0 : evalCards(c.concat(g.board)));
   for (;;) {
     let lvl = Infinity; for (let i = 0; i < N; i++) if (!g.folded[i] && t[i] > 0 && t[i] < lvl) lvl = t[i];
@@ -225,12 +228,12 @@ function settle(g, sc) { // pays main and side pots; returns what each seat coll
 }
 /* Everything an opponent may use besides their own two cards. No hidden cards in here. */
 function ctx(g) {
-  const p = g.turn, L = legal(g); let opp = 0, last = true, before = true;
+  const N = g.stack.length, p = g.turn, L = legal(g); let opp = 0, last = true, before = true;
   for (let k = 1; k < N; k++) { const q = (g.btn + k) % N; if (q === p) { before = false; continue; } if (!g.folded[q]) { opp++; if (!before && g.stack[q] > 0) last = false; } }
   if (p !== g.btn && !g.folded[g.btn] && g.stack[g.btn] > 0) last = false;
   // win: the chips this player could actually win (a short stack can't win more than it matches). hi: your table image, when it's your bet they face.
   const mine = g.total[p] + L.call; let win = 0; for (let i = 0; i < N; i++) win += Math.min(g.total[i], mine);
-  return { win, hi: L.call > 0 && g.raises > 0 && g.agg === g.hero && p !== g.hero ? g.image || 0 : 0, st: g.st, call: L.call, pot: potOf(g), stack: g.stack[p], bet: g.bet[p], cur: g.cur, minTo: L.minTo, maxTo: L.maxTo, can: L.canRaise,
+  return { n: N, bb: g.bb || 10, win, hi: L.call > 0 && g.raises > 0 && g.agg === g.hero && p !== g.hero ? g.image || 0 : 0, st: g.st, call: L.call, pot: potOf(g), stack: g.stack[p], bet: g.bet[p], cur: g.cur, minTo: L.minTo, maxTo: L.maxTo, can: L.canRaise,
     opp, raises: g.raises, callers: g.callers, limps: g.limps, o: off(g, p), oo: g.opener < 0 ? -1 : off(g, g.opener), agg: g.agg === p, last };
 }
 
@@ -245,6 +248,8 @@ const STYLES = {
   gambler: { name: 'Dicey', tag: 'Chases every draw', tip: 'Pays too much to hit straights and flushes. Charge full price early.', loose: 1.6, agg: .9, bluff: .45, sticky: .07, trap: 0, chase: .15, size: .6, limp: .35, tell: 0, read: .02, temper: .7, aware: .4, acc: .8, strong: 'stacks chips neatly', weak: 'bounces a leg', why: 'Nervous legs often mean someone is hoping for a card.' },
   rookie:  { name: 'Ducky', tag: 'Bet size gives it away', tip: 'Bets big with big hands and small with weak ones. Read the size.', loose: 1.5, agg: .6, bluff: .12, sticky: .08, trap: 0, chase: .05, size: .35, limp: .6, tell: 1, read: -.03, temper: 1, aware: .2, acc: .9, strong: 'has shaking hands', weak: 'talks too much', why: 'Shaking hands are usually excitement about a big hand, not fear.' },
 };
+/* The House is met only in duels and at the end of The Long Night, so it stays out of the usual line-up. */
+Object.defineProperty(STYLES, 'house', { value: { name: 'The House', tag: 'Always wins', tip: 'Mixes strong hands and bluffs, notices everything and never gets rattled. No tells, so read the betting.', loose: 1.05, agg: 1.2, bluff: .5, sticky: .02, trap: .25, chase: 0, size: .6, limp: 0, tell: 0, read: 0, temper: 0, aware: 1, acc: .5, strong: 'smiles', weak: 'smiles', why: 'The House always smiles. It means nothing.' } });
 /* A player who has just lost a big pot plays looser and wilder until they cool off. */
 const steamed = {};
 function styleOf(g, p) {
@@ -262,29 +267,30 @@ function sizes(c, a, b, d) {
 /* One player's chances of folding, calling and raising, from public facts (c), habits (s)
    and their own hand (hs, dr, pf). Opponents act by sampling this. The coach reads ranges with it. */
 function policy(c, s, hs, dr, pf) {
+  const BB = c.bb || 10, hu = c.n === 2 ? 1.6 : 1, short = c.cur / BB < 25 ? clamp(Math.pow(60 * BB / c.cur, .9), 1, 8) : 1; // short: how much wider to call when stacks are small
   let r = 0, w0 = 1 - s.size * .8, w1 = 1, w2 = s.size * 1.2;
   const odds = c.call > 0 ? c.call / ((c.win === undefined ? c.pot : c.win) + c.call) : 0, im = (c.hi || 0) * (s.aware || 0); // im: how your reputation changes their response
   if (c.st === 0) {
     if (c.raises === 0) {
-      let t = Math.min(.88, OPEN[c.o] * s.loose); if (c.limps) t *= c.o === 2 ? 1 : .9;
+      let t = Math.min(.9, OPEN[c.o] * s.loose * hu); if (c.limps) t *= c.o === 2 ? 1 : .9;
       if (c.o === 2) { r = sg((.13 * s.loose * Math.min(1, s.agg) - pf) / .02) * (1 - s.limp * .6); O.c = 1 - r; O.f = 0; }
       else {
         const e = sg((t - pf) / (.08 * t + .006)); r = e * (1 - s.limp * (pf < .05 ? .4 : 1)) * (c.limps ? sg((t * .7 - pf) / (.1 * t + .006)) : 1);
         const rest = e - r, lc = c.limps ? .8 : clamp(s.limp * 1.5, 0, 1); O.c = rest * lc; O.f = 1 - r - O.c;
         if (c.o === 1) { const x = O.f * .35 * Math.min(1.5, s.loose) * (pf < .6 ? 1 : .2); O.c += x; O.f -= x; }
       }
-      const b = BB * (2.2 + s.size * 1.3 + c.limps); sizes(c, b, b + 5, b + 15);
+      const b = c.stack + c.bet < 12 * BB ? c.maxTo : BB * (2.2 + s.size * 1.3 + c.limps); sizes(c, b, b + BB / 2, b + BB * 1.5);
     } else {
       const deep = c.call / (c.stack + c.bet);
       if (c.raises === 1) {
         const ok = OPEN[c.oo < 0 ? 5 : c.oo], sf = clamp(3 * BB / c.cur, .25, 1.15);
-        let t = (.075 + .22 * ok) * s.loose * sf * (c.o === 2 ? 2 : c.o === 1 ? .8 : 1) * (1 + .15 * c.callers) * (1 + .3 * im); if (deep > .3) t = Math.min(t, .05 * Math.sqrt(s.loose));
+        let t = (.075 + .22 * ok) * s.loose * sf * (c.o === 2 ? 2 : c.o === 1 ? .8 : 1) * (1 + .15 * c.callers) * (1 + .3 * im); t *= c.n === 2 ? 1.45 : 1; if (deep > .3) t = short > 1 ? Math.min(.75, .05 * Math.sqrt(s.loose) * short * hu) : Math.min(t, .05 * Math.sqrt(s.loose));
         const r3 = (.02 + .07 * ok) * s.agg * Math.sqrt(sf); r = sg((r3 - pf) / .006) * (1 - s.trap * .5);
         const bl = s.bluff * .1 * (pf > t * .5 && pf < t * 1.7 ? 1 : 0) * (c.o === 2 || c.o === 1 || ok > .2 ? 1 : .5) * (deep > .2 ? 0 : 1); r = Math.min(.97, r + bl);
         const e = sg((t - pf) / (.08 * t + .006)); O.c = (1 - r) * e; O.f = 1 - r - O.c;
       } else {
         const wide = clamp(.33 / Math.max(.1, odds), .6, 2.6), k = c.raises > 2 ? .55 : 1;
-        let t = .05 * s.loose * wide * k * (1 + .3 * im); if (deep > .35) t = .032 * Math.sqrt(s.loose) * wide * (c.raises > 2 ? .8 : 1);
+        let t = .05 * s.loose * wide * k * (1 + .3 * im); if (deep > .35) t = Math.min(.6, .032 * Math.sqrt(s.loose) * wide * (c.raises > 2 ? .8 : 1) * short * hu);
         r = sg((.016 * Math.sqrt(s.agg) * k - pf) / .004); const e = sg((t - pf) / (.08 * t + .005)); O.c = (1 - r) * e; O.f = 1 - r - O.c;
       }
       const m = c.raises === 1 ? 3 : 2.3; sizes(c, c.cur * m + c.callers * c.cur, c.cur * (m + .4) + c.callers * c.cur, c.cur * (m + .9) + c.callers * c.cur);
@@ -336,7 +342,7 @@ function showTell(g, u, v) { // looks at the last move made; u and v are random 
 const tellOdds = (s, hs) => hs > STRONG ? s.acc : hs < WEAK ? 1 - s.acc : .5; // chance the sign shown is the "strong" one
 /* What the table feels after a hand, from things everyone saw: chips lost, bets made, cards shown down. */
 function aftermath(g, pay) {
-  const h = g.hero, mood = (g.mood || Array(N).fill(0)).map(x => x * .7), out = { mood, image: (g.image || 0) * .88, steam: [], caught: false };
+  const N = g.stack.length, BB = g.bb || 10, h = g.hero, mood = (g.mood || Array(N).fill(0)).map(x => x * .7), out = { mood, image: (g.image || 0) * .88, steam: [], caught: false };
   for (let p = 0; p < N; p++) { const s = STYLES[g.styles[p]], lost = (g.total[p] - pay[p]) / BB; if (p === h || !s || lost < 20) continue; const b = mood[p]; mood[p] = clamp(b + s.temper * clamp(lost / 50, .4, 1), 0, 1); if (mood[p] >= .3 && b < .3) out.steam.push(p); }
   const mine = g.log.filter(e => e.p === h), bets = mine.filter(e => e.a.t === 'raise'); let d = 0;
   if (!mine.length) d = 0; else if (!bets.length && g.total[h] <= BB) d = -.07; else d = Math.min(.24, bets.length * .08);
@@ -346,6 +352,10 @@ function aftermath(g, pay) {
   }
   out.image = clamp(out.image + d, -1, 1); return out;
 }
+
+/* Charms: see one of an opponent's cards, or swap your own two before the flop. */
+function peek(g, p, u) { g.known = Object.assign({}, g.known, { [p]: g.cards[p][u < .5 ? 0 : 1] }); return g.known[p]; }
+function swapHand(g, r) { const h = g.hero, used = new Set(g.cards.flat().concat(g.run)), left = []; for (let c = 0; c < 52; c++) if (!used.has(c)) left.push(c); g.gone = g.cards[h]; const a = left.splice(r() * left.length | 0, 1)[0], b = left[r() * left.length | 0]; return g.cards[h] = [a, b]; }
 
 function parseRange(str) {
   const set = new Set(), add = (h, l, t) => { const a = 12 - h, b = 12 - l; set.add(h === l ? a * 13 + a : t === 's' ? a * 13 + b : b * 13 + a); };
@@ -387,6 +397,8 @@ const share = f => GRID.reduce((s, k) => s + (f(k) ? clsCombos(k) : 0), 0) / NC;
 /* How acceptable each action is (1 recommended, about .5 close, 0 wrong), or null when a chart doesn't cover the spot. */
 function chart(g) {
   const c = ctx(g), k = clsOf(...g.cards[g.turn]); if (c.st !== 0) return null;
+  const BB = g.bb || 10; let deepest = 0; for (let i = 0; i < g.stack.length; i++) if (i !== g.turn && !g.folded[i]) deepest = Math.max(deepest, g.stack[i] + g.bet[i]);
+  if (g.stack.length === 2 || Math.min(c.stack + c.bet, deepest) < 20 * BB) return null; // charts are for full tables with deep stacks
   const pos = POS[c.o]; let W, title;
   const mix = t => x => ({ raise: t.r.has(x) ? 1 : t.rm.has(x) ? .5 : 0, call: t.c.has(x) ? 1 : t.cm.has(x) ? .5 : t.r.has(x) ? .4 : 0, fold: t.r.has(x) || t.c.has(x) ? 0 : t.rm.has(x) || t.cm.has(x) ? .7 : 1 });
   if (c.raises === 0) {
@@ -420,7 +432,7 @@ function snapshot(g) {
 }
 /* One player's likely hands, from every action (and tell) they have shown this hand. dead marks cards they can't hold. */
 function rangeOf(g, p, s, dead, noTell) {
-  const w = new Float64Array(NC); for (let i = 0; i < NC; i++) w[i] = dead[C1[i]] || dead[C2[i]] ? 0 : 1;
+  const w = new Float64Array(NC), see = g.known && g.known[p] !== undefined ? g.known[p] : -1; for (let i = 0; i < NC; i++) w[i] = dead[C1[i]] || dead[C2[i]] || see >= 0 && C1[i] !== see && C2[i] !== see ? 0 : 1;
   for (const e of g.log) if (e.p === p) {
     const t = e.st ? table(g.board.slice(0, e.st + 2)) : null; let top = 0;
     for (let i = 0; i < NC; i++) if (w[i] > 0) {
@@ -435,10 +447,11 @@ function rangeOf(g, p, s, dead, noTell) {
   const cum = new Float64Array(NC); let a = 0; for (let i = 0; i < NC; i++) { a += w[i]; cum[i] = a; }
   return { p, w, cum, sum: a };
 }
-const deadFor = (g, own) => { const d = new Uint8Array(52); for (const c of (own || []).concat(g.board)) d[c] = 1; return d; };
+/* Cards player p can't hold: yours, the board, ones you swapped away, and any you have seen in someone else's hand. */
+const deadFor = (g, own, p) => { const d = new Uint8Array(52); for (const c of (own || []).concat(g.board, own && g.gone || [])) d[c] = 1; if (own && g.known) for (const q in g.known) if (+q !== p) d[g.known[q]] = 1; return d; };
 function ranges(g) {
-  const dead = deadFor(g, g.cards[g.turn]), out = [];
-  for (let p = 0; p < N; p++) if (p !== g.turn && !g.folded[p]) out.push(rangeOf(g, p, styleOf(g, p), dead));
+  const out = [];
+  for (let p = 0; p < g.stack.length; p++) if (p !== g.turn && !g.folded[p]) out.push(rangeOf(g, p, styleOf(g, p), deadFor(g, g.cards[g.turn], p)));
   return out;
 }
 /* How your betting looks from across the table. It never uses your cards: only what you've done, and the bet you're about to make. */
@@ -448,7 +461,7 @@ function looksLike(g, a) {
 }
 const draw1 = (R, u) => { const x = u * R.sum; let lo = 0, hi = NC - 1; while (lo < hi) { const m = lo + hi >> 1; if (R.cum[m] > x) hi = m; else lo = m + 1; } return lo; };
 function candidates(g) {
-  const c = ctx(g), out = [], P = c.pot + c.call, add = to => { to = clamp(P5(to), c.minTo, c.maxTo); if ((to - c.bet) > c.stack * .8) to = c.maxTo; if (!out.some(x => x.to === to)) out.push({ t: 'raise', to }); };
+  const BB = g.bb || 10, c = ctx(g), out = [], P = c.pot + c.call, add = to => { to = clamp(P5(to), c.minTo, c.maxTo); if ((to - c.bet) > c.stack * .8) to = c.maxTo; if (!out.some(x => x.to === to)) out.push({ t: 'raise', to }); };
   if (c.call > 0) out.push({ t: 'fold', to: 0 }); out.push({ t: 'call', to: 0 });
   if (c.can) {
     if (c.st === 0) { const b = c.raises ? c.cur * 3 + c.callers * c.cur : BB * (3 + c.limps); add(b); }
@@ -461,8 +474,8 @@ function candidates(g) {
 /* Plays the rest of the hand out many times for each option, dealing opponents hands they'd plausibly hold,
    and compares average chips won. Every option meets the same deals, so the differences are fair. */
 function Analysis(snap) {
-  const g = snap, h = g.turn, own = g.cards[h], hid = comboId(own[0], own[1]), R = ranges(g), start = g.stack[h];
-  const dead = new Uint8Array(52); for (const c of own.concat(g.board)) dead[c] = 1;
+  const N = snap.stack.length, g = snap, h = g.turn, own = g.cards[h], hid = comboId(own[0], own[1]), R = ranges(g), start = g.stack[h];
+  const dead = deadFor(g, own, -1);
   const seed = own[0] * 7919 + own[1] * 104729 + g.log.length * 31 + g.board.reduce((s, c) => s * 53 + c | 0, 7) | 0, r = rng(seed);
   const live = []; for (let c = 0; c < 52; c++) if (!dead[c]) live.push(c);
   const pool = [], need = 5 - g.board.length, size = need === 0 ? 1 : need === 1 ? live.length : need === 2 ? 420 : 300;
@@ -496,7 +509,7 @@ function Analysis(snap) {
   function play(o, i) {
     if (o.t === 'fold') { o.v.push(0); return; }
     const d = deal(i); if (!d) { o.v.push(0); return; }
-    const s = { btn: g.btn, stack: g.stack.slice(), bet: g.bet.slice(), total: g.total.slice(), folded: g.folded.slice(), acted: g.acted.slice(), lock: g.lock.slice(),
+    const s = { bb: g.bb, btn: g.btn, stack: g.stack.slice(), bet: g.bet.slice(), total: g.total.slice(), folded: g.folded.slice(), acted: g.acted.slice(), lock: g.lock.slice(),
       run: d.run, board: g.board, st: g.st, turn: h, cur: g.cur, min: g.min, raises: g.raises, callers: g.callers, limps: g.limps, agg: g.agg, opener: g.opener, done: '', log: null, hero: g.hero, image: g.image };
     apply(s, o); let k = 0;
     while (!s.done) {
@@ -570,9 +583,9 @@ function mix(g, R) { // rough make-up of one opponent's likely hands
 function tellNow(g) { for (let i = g.log.length - 1; i >= 0 && g.log[i].st === g.st; i--) { const e = g.log[i]; if (e.tell && !g.folded[e.p]) return e; } return null; }
 /* The opponent worth reading right now (whoever is betting, or the only one left) and what they probably hold. */
 function readOn(g) {
-  const live = []; for (let p = 0; p < N; p++) if (p !== g.turn && !g.folded[p]) live.push(p);
+  const live = []; for (let p = 0; p < g.stack.length; p++) if (p !== g.turn && !g.folded[p]) live.push(p);
   const p = g.agg >= 0 && live.includes(g.agg) && ctx(g).call > 0 ? g.agg : live.length === 1 ? live[0] : -1; if (p < 0 || !g.st) return null;
-  return { p, mix: mix(g, rangeOf(g, p, styleOf(g, p), deadFor(g, g.cards[g.turn]))) };
+  return { p, mix: mix(g, rangeOf(g, p, styleOf(g, p), deadFor(g, g.cards[g.turn], p))) };
 }
 /* The human side of one decision: tells, tempers, habits, and what your own betting says. */
 function people(g, a, c, R, bluffing) {
@@ -581,7 +594,7 @@ function people(g, a, c, R, bluffing) {
     const s = STYLES[g.styles[t.p]], n = name(t.p), line = n + ' ' + s[t.tell] + '. ';
     if (s.acc <= .5) out.push({ k: 'Tell', t: line + s.why });
     else {
-      const d = deadFor(g, g.cards[h]), st = styleOf(g, t.p), x = mix(g, rangeOf(g, t.p, st, d)).strong, y = mix(g, rangeOf(g, t.p, st, d, true)).strong;
+      const d = deadFor(g, g.cards[h], t.p), st = styleOf(g, t.p), x = mix(g, rangeOf(g, t.p, st, d)).strong, y = mix(g, rangeOf(g, t.p, st, d, true)).strong;
       out.push({ k: 'Tell', t: line + s.why + ' From ' + n + ' it ' + (s.acc > .7 ? 'usually' : 'slightly more often') + ' means ' + (t.tell === 'strong' ? 'strength' : 'weakness') + '. It moves a strong hand from ' + pc(y) + ' to ' + pc(x) + ' likely.' });
     }
   }
@@ -597,7 +610,7 @@ function people(g, a, c, R, bluffing) {
 }
 /* Grades one decision. Pass an Analysis that is already running, or it makes one. */
 function grade(snap, a, an, ms) {
-  const g = snap, c = ctx(g), ch = chart(g), hole = g.cards[g.turn]; an = an || Analysis(snap);
+  const BB = snap.bb || 10, g = snap, c = ctx(g), ch = chart(g), hole = g.cards[g.turn]; an = an || Analysis(snap);
   const kind = g.st ? c.call > 0 ? 'face' : 'bet' : c.raises ? 'vs' : 'open';
   const out = { st: g.st, kind, hole, board: g.board, pot: c.pot, call: c.call, pos: POS[c.o], a: { t: a.t, to: a.to || 0 }, did: act(a, c), c, lines: [], opps: [], rows: [], close: false };
   const made = g.st ? handName(hole.concat(g.board)) : '', dw = drawInfo(hole, g.board); out.made = made;
@@ -632,7 +645,8 @@ function grade(snap, a, an, ms) {
     out.people = people(g, a, c, an.R, false); return out;
   }
   const mine = an.add(a); run();
-  const m = an.opts.map(o => mean(o.v) / BB), b = m.indexOf(Math.max(...m)), best = an.opts[b], mi = an.opts.indexOf(mine);
+  // First in before the flop, just calling isn't used as the yardstick: it only looks good here because these opponents raise so often.
+  const limpy = g.st === 0 && c.raises === 0 && c.call > 0 && a.t !== 'call', m = an.opts.map(o => mean(o.v) / BB), top = Math.max(...m.filter((x, i) => !(limpy && an.opts[i].t === 'call'))), b = m.findIndex((x, i) => x === top && !(limpy && an.opts[i].t === 'call')), best = an.opts[b], mi = an.opts.indexOf(mine);
   const raw = m[b] - m[mi], se = mi === b ? 0 : an.se(best, mine) / BB, need = c.call > 0 ? c.call / (c.win + c.call) : 0;
   out.close = raw >= .5 && raw < 2.5 * se; out.g = out.close ? 1 : level(raw); out.cost = out.close ? 0 : raw;
   const shown = out.g < 1 ? mine : best; out.best = shown.t; out.should = act(shown, c); out.eq = an.eq(); out.need = need; out.n = an.n;
@@ -669,12 +683,12 @@ const DRILLS = {
 };
 const LEAKDRILL = { pf_loose: 'open', pf_tight: 'open', pf_passive: 'open', pf_size: 'open', pf_call: 'vsraise', pf_over: 'vsraise', pf_flat: 'vsraise', pf_wild: 'vsraise', pf_size3: 'vsraise', call: 'facing', fold: 'facing', miss_value: 'bet', miss_bluff: 'bet', bad_bet: 'bet', size: 'bet' };
 /* Sometimes one player arrives already annoyed about an earlier hand. */
-function someMood(styles, hero, r) { const m = Array(N).fill(0); if (r() < .45) { const p = (hero + 1 + (r() * (N - 1) | 0)) % N, s = STYLES[styles[p]]; if (s && s.temper > .25) m[p] = .5 + .4 * s.temper; } return m; }
+function someMood(styles, hero, r) { const N = styles.length, m = Array(N).fill(0); if (r() < .45) { const p = (hero + 1 + (r() * (N - 1) | 0)) % N, s = STYLES[styles[p]]; if (s && s.temper > .25) m[p] = .5 + .4 * s.temper; } return m; }
 /* Deals until you have a hand with a real decision, and remembers how the others played before you. A few close folds are left in. */
-function dealPlayable(styles, hero, r) {
-  r = r || Math.random; const mood = someMood(styles, hero, r); let start = null, moves = [];
+function dealPlayable(styles, hero, r, o) {
+  r = r || Math.random; const N = styles.length, mood = o && o.mood || someMood(styles, hero, r); let start = null, moves = [];
   for (let t = 0; t < 400; t++) {
-    const g = newHand({ btn: r() * N | 0, stacks: Array(N).fill(START), styles, hero, rng: r, mood }); start = JSON.parse(JSON.stringify(g)); moves = [];
+    const g = newHand(Object.assign({ btn: r() * N | 0, stacks: Array(N).fill(START), styles, hero, rng: r, mood }, o)); start = JSON.parse(JSON.stringify(g)); moves = [];
     while (!g.done && g.turn !== hero) { const a = botAct(g, r()); moves.push(a); apply(g, a); }
     if (g.done || g.st) continue; const x = chart(g); if (!x || x.w.fold <= .7 || PF[x.cls] - x.play < .06 && r() < .25) break;
   }
@@ -700,6 +714,6 @@ function spot(kind, styles, hero, r) {
   return any;
 }
 return { BB, SB, START, N, RS, SS, POS, POSS, STREET, STYLES, SOLID, GRADES, LEAKS, DRILLS, LEAKDRILL, PF, CLS, C1, C2, rng, cs, parseCard, evalCards, handName, clsOf, clsName, clsCombos, comboId,
-  off, newHand, legal, apply, settle, potOf, ctx, policy, botMove, botAct, chart, snapshot, ranges, rangeOf, looksLike, mix, tellNow, readOn, showTell, aftermath, styleOf, score, level, dealPlayable, table, drawInfo, Analysis, grade, act, bbs, pc, spot, parseRange, mean };
+  off, newHand, legal, apply, settle, potOf, ctx, policy, botMove, botAct, chart, snapshot, ranges, rangeOf, looksLike, mix, tellNow, readOn, showTell, aftermath, peek, swapHand, hashU, shuffle, styleOf, score, level, dealPlayable, table, drawInfo, Analysis, grade, act, bbs, pc, spot, parseRange, mean };
 }
 if (typeof module !== 'undefined') module.exports = PokerCore;

@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Deadly good poker</title>
-<meta name="description" content="A Texas Hold'em poker trainer. You play against eight computer opponents with different habits, and a coach grades your decisions after every move, after one hand, or after ten hands. It also has practice drills, read-the-player and guess-the-odds prompts, opponents with tells and tempers, a notebook on each opponent and a mistake tracker. Pixel art cards, swirling paint background and an old-screen look, in the style of a roguelike card game such as Balatro.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#0f1a1e">
+<meta name="description" content="A Texas Hold'em poker trainer. You play against eight computer opponents with different habits, and a coach grades your decisions. Modes include The Long Night, a roguelike run with charms and strange house rules, knockout games, duels, a daily challenge and rewinding any mistake. It also has practice drills, read-the-player and guess-the-odds prompts, opponents with tells and tempers, a notebook on each opponent and a mistake tracker. Pixel art cards, swirling paint background and an old-screen look, in the style of a roguelike card game such as Balatro.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+15&family=Pixelify+Sans:wght@700&display=swap">
@@ -13,26 +17,39 @@
 <canvas id="bg" aria-hidden="true"></canvas>
 
 <section id="menu" class="view">
-  <div class="title"><div id="fan" aria-hidden="true"></div><h1>Deadly good poker</h1><p>Eight opponents, one coach, no mercy for bad calls.</p></div>
+  <div class="title"><div id="fan" aria-hidden="true"></div><h1>Deadly good poker</h1><p>Eight opponents, one coach, and a House that never sleeps.</p></div>
+  <button id="rank" class="rank" aria-label="Your rank and trophies"></button>
   <div id="resume" hidden></div>
+  <button class="mode night" data-mode="night"><b>The Long Night</b><span id="nighttxt"></span><em>Good decisions build points and heat. Buy charms between rooms, survive the house rules, and beat the House by dawn.</em></button>
   <div class="modes">
-    <button class="mode blue" data-mode="coach"><b>Coach every move</b><span>After each decision, see the best play and why.</span></button>
+    <button class="mode blue" data-mode="coach"><b>Coach every move</b><span>After each decision, see the best play and why. Take back mistakes.</span></button>
     <button class="mode red" data-mode="one"><b>One hand</b><span>You get a hand worth thinking about, then your review.</span></button>
     <button class="mode orange" data-mode="ten"><b>Ten hands</b><span>Play a full set, then see your costliest mistakes first.</span></button>
+    <button class="mode green" data-mode="daily"><b>Daily Five</b><span id="daytxt"></span></button>
+    <button class="mode purple" data-mode="sng"><b>Last One Standing</b><span>Six players, rising blinds, no second chances.</span></button>
+    <button class="mode gold" data-mode="duel"><b>Duel</b><span>Pick one opponent and take every chip they have.</span></button>
   </div>
   <div class="panel drills"><h2>Practice drills</h2><div id="drillbtns" class="row"></div></div>
   <div class="row foot">
+    <button id="openhelp" class="btn grey">How to play</button>
     <button id="openleaks" class="btn purple">My mistakes</button>
     <button id="openbook" class="btn purple">Notebook</button>
+    <button id="opentro" class="btn purple">Trophies</button>
     <button id="openset" class="btn grey" aria-expanded="false">Settings</button>
   </div>
   <form id="settings" class="panel" hidden>
     <label><input type="checkbox" id="s-sound"> Sound</label>
+    <label><input type="checkbox" id="s-music"> Music</label>
+    <label><input type="checkbox" id="s-talk"> Table talk</label>
+    <label><input type="checkbox" id="s-timer"> Allow the clock in The Long Night</label>
+    <label>Table <select id="s-felt"></select></label>
+    <label>Cards <select id="s-face"></select></label>
     <label><input type="checkbox" id="s-styles"> Show each opponent's playing style</label>
     <label><input type="checkbox" id="s-fast"> Fast opponents</label>
     <label><input type="checkbox" id="s-crt"> Old-screen effect</label>
     <label>Read-the-player prompts <select id="s-reads"><option value="off">Off</option><option value="some">Sometimes</option><option value="all">Every time</option></select></label>
     <label>Guess-the-odds prompts <select id="s-odds"><option value="off">Off</option><option value="some">Sometimes</option><option value="all">Every time</option></select></label>
+    <div class="backup"><h3>Move your progress</h3><p class="sm">Progress is saved in this browser or app only. Copy a code here, then load it somewhere else.</p><textarea id="b-text" rows="2" spellcheck="false" aria-label="Progress code"></textarea><div class="row"><button type="button" id="b-copy" class="btn grey">Copy my code</button><button type="button" id="b-load" class="btn grey">Load a code</button><span id="b-say" role="status"></span></div></div>
   </form>
 </section>
 
@@ -45,8 +62,8 @@
     <button id="quit" class="btn grey">Menu</button>
   </aside>
   <div id="felt">
-    <div id="opps"></div>
-    <div id="mid"><div id="board"></div><p id="story" aria-live="polite"></p></div>
+    <div id="top"><div id="night" hidden></div><div id="opps"></div></div>
+    <div id="mid"><div id="board"></div><p id="story" aria-live="polite"></p><p id="quip" hidden></p></div>
     <div id="me"><div id="hole"></div><div id="meinfo"></div></div>
     <div id="acts"></div>
   </div>
@@ -57,9 +74,13 @@
 <section id="review" class="view" hidden></section>
 <section id="leaks" class="view" hidden></section>
 <section id="book" class="view" hidden></section>
+<section id="extra" class="view" hidden></section>
+<div id="toast" role="status" hidden></div>
 <div id="crt" aria-hidden="true"></div>
 
 <script src="js/core.js"></script>
+<script src="js/night.js"></script>
+<script src="js/extra.js"></script>
 <script src="js/art.js"></script>
 <script src="js/ui.js"></script>
 </body>

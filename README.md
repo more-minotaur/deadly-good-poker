@@ -1,15 +1,31 @@
 # Deadly good poker
 
-A Texas Hold'em trainer. You play against eight computer opponents, and a coach grades your decisions after every move, after one hand, or after ten hands.
-
-It covers the people as well as the maths. Opponents have tells, lose their temper after big losses, and react to how you've been playing. You practise reading them, and a notebook keeps track of what you've seen each one do. They never see your cards.
+A Texas Hold'em game that makes you better at Texas Hold'em. You play against computer opponents with their own habits, and a coach grades your decisions.
 
 Play it: https://more-minotaur.github.io/deadly-good-poker/
 
-It's plain HTML, CSS and JavaScript with no build step. To run it on your own computer, open `index.html` in a browser.
+## Ways to play
+
+- **The Long Night:** a run through six rooms. Good decisions build points and heat, charms bend the rules, every room has its own twist, and the House is waiting at the top.
+- **Coach every move:** see the best play after each decision, and take back mistakes.
+- **One hand** and **Ten hands:** play first, review afterwards.
+- **Daily Five:** five hands a day, the same for everyone, with a result you can share.
+- **Last One Standing:** six players and rising blinds.
+- **Duel:** one opponent, winner takes everything.
+- **Practice drills**, including one for reading people.
+
+After a game you can rewind any mistake and play that spot again with the same cards.
+
+It covers the people as well as the maths. Opponents have tells, lose their temper after big losses, and react to how you've been playing. A notebook keeps track of what you've seen each one do. They never see your cards.
+
+## Running it yourself
+
+It's plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser.
 
 - `js/core.js`: rules, hand evaluator, opponents and coach
-- `js/art.js`: pixel art, background and sounds
-- `js/ui.js`: the table, reviews, drills, notebook and mistake tracker
+- `js/night.js`: rooms, charms and scoring for The Long Night
+- `js/extra.js`: table talk, ranks, trophies and the beginner's guide
+- `js/art.js`: pixel art, background, music and sounds
+- `js/ui.js`: everything on screen
 
-Your history stays in your own browser.
+Your progress stays in your own browser. Settings has a code for moving it to another one. No money is involved anywhere.
