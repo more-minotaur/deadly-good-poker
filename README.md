@@ -18,6 +18,15 @@ After a game you can rewind any mistake and play that spot again with the same c
 
 It covers the people as well as the maths. Opponents have tells, lose their temper after big losses, and react to how you've been playing. A notebook keeps track of what you've seen each one do. They never see your cards.
 
+## Mac app
+
+[Download the latest version](https://github.com/more-minotaur/deadly-good-poker/releases/latest/download/Deadly-good-poker-mac.zip). It works on Apple and Intel Macs with macOS 12 or later.
+
+1. Open the zip, then drag the app into your Applications folder.
+2. Open it. The first time, macOS will say it can't check the app, because it isn't registered with Apple. Go to System Settings, then Privacy & Security, scroll down and choose Open Anyway.
+
+You only do that once. When there's a new version, the app tells you and can update itself. You can also look yourself with Check for Updates in the menu bar.
+
 ## Running it yourself
 
 It's plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser.
@@ -27,5 +36,6 @@ It's plain HTML, CSS and JavaScript with no build step. Open `index.html` in a b
 - `js/extra.js`: table talk, ranks, trophies and the beginner's guide
 - `js/art.js`: pixel art, background, music and sounds
 - `js/ui.js`: everything on screen
+- `mac/`: the Mac app, its updater and the release script
 
 Your progress stays in your own browser. Settings has a code for moving it to another one. No money is involved anywhere.

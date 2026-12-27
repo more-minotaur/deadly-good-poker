@@ -217,3 +217,5 @@ details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 @media(max-height:780px) and (min-width:720px){#table:has(#night:not([hidden])) .seat .tag{display:none}#table:has(#night:not([hidden])) .seat>img{width:30px}#table:has(#night:not([hidden])) .seat{padding:3px 4px 4px}#table:has(#night:not([hidden])) #felt{padding-top:8px;gap:6px}#table:has(#night:not([hidden])) #mid{gap:6px}#top{gap:8px}#table:has(#night:not([hidden])) #opps{padding-top:8px}#table:has(#night:not([hidden])) .seat .tl{top:-13px;font-size:16px;padding:1px 2px 2px;border-radius:7px}#table:has(#hint) #mid{gap:4px}#table:has(#hint) #board{--cw:min(14vw,8.6vh,84px)}#acts:has(#hint){gap:6px}}
 @media(min-width:900px){#night{grid-template-columns:auto minmax(90px,1fr) auto auto auto auto}.held{grid-column:auto}}
 [data-face=ink] .s3 img,[data-face=neon] .s3 img{filter:brightness(3.4) saturate(.8)!important}
+
+a.btn{text-decoration:none;display:inline-flex;align-items:center}

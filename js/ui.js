@@ -514,5 +514,6 @@ useSet();
 const boot = d => { menu(); if (d && d.s && (d.s.g || d.s.phase)) revive(d.s); };
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (location.protocol === 'https:' && /Mac/.test(navigator.platform) && !navigator.maxTouchPoints) $('getapp').hidden = false;
 window.__dgp = { K, get S() { return S; }, get hist() { return hist; } };
 }
